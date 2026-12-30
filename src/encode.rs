@@ -41,15 +41,21 @@ pub(crate) fn encode(
 /// a grey: such an image is written with one colour channel, as ImageMagick does.
 fn gray(pixels: &RgbaImage, alpha: bool) -> Option<Vec<u8>> {
     let raw = pixels.as_raw();
-    if !raw.chunks_exact(4).all(|px| px[0] == px[1] && px[1] == px[2]) {
+    if !raw.as_chunks::<4>().0.iter().all(|px| px[0] == px[1] && px[1] == px[2]) {
         return None;
     }
-    Some(raw.chunks_exact(4).flat_map(|px| [px[0], px[3]].into_iter().take(if alpha { 2 } else { 1 })).collect())
+    Some(
+        raw.as_chunks::<4>()
+            .0
+            .iter()
+            .flat_map(|px| [px[0], px[3]].into_iter().take(if alpha { 2 } else { 1 }))
+            .collect(),
+    )
 }
 
 fn rgb(pixels: &RgbaImage) -> Vec<u8> {
     let mut out = Vec::with_capacity(pixels.len() / 4 * 3);
-    for px in pixels.as_raw().chunks_exact(4) {
+    for px in pixels.as_raw().as_chunks::<4>().0 {
         out.extend_from_slice(&px[..3]);
     }
     out
@@ -86,10 +92,11 @@ fn jpeg(frame: &Frame, quality: Option<i64>) -> Result<Vec<u8>> {
 
 /// PNG: ImageMagick's PNG coder reads its quality (`zlib level * 10 + filter`)
 /// from the wand, never from the image, so the image quality `Image::output()`
-/// sets changes nothing: every PNG is written at the default 75, which is
-/// zlib level 7 with adaptive filtering.
+/// sets changes nothing here either. ImageMagick's default is zlib level 7 with
+/// adaptive filtering. Level 3 takes a quarter of the time for a photo, whose
+/// file grows by 3 to 5%.
 fn png(frame: &Frame) -> Result<Vec<u8>> {
-    let deflate = png::DeflateCompression::Level(7);
+    let deflate = png::DeflateCompression::Level(3);
     let filter = png::Filter::Adaptive;
     let mut out = Vec::new();
     {
